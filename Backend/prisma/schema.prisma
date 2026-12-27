@@ -1,0 +1,116 @@
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  RESTAURANT
+  RIDER
+  ADMIN
+}
+
+enum OrderStatus {
+  PLACED
+  ACCEPTED
+  READY
+  PICKED_UP
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role
+  createdAt    DateTime @default(now())
+
+  orders Order[]
+}
+
+model Restaurant {
+  id        String  @id @default(uuid())
+  name      String
+  latitude  Float
+  longitude Float
+
+  orders Order[]
+}
+
+model Rider {
+  id           String   @id @default(uuid())
+  name         String
+  latitude     Float?
+  longitude    Float?
+  isOnline     Boolean  @default(false)
+  capacity     Int      @default(2)
+  activeOrders Int      @default(0)
+  lastSeenAt   DateTime?
+
+  offers         RiderOffer[]
+  assignedOrders Order[] @relation("RiderAssignedOrders")
+}
+
+model Order {
+  id             String      @id @default(uuid())
+  customerId     String
+  restaurantId   String
+  totalAmount    Int
+  status         OrderStatus @default(PLACED)
+  idempotencyKey String      @unique
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  assignedRiderId String?
+  assignedRider   Rider? @relation("RiderAssignedOrders", fields: [assignedRiderId], references: [id])
+
+  customer   User       @relation(fields: [customerId], references: [id])
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id])
+  offers     RiderOffer[]
+  payments   Payment[]
+}
+
+model RiderOffer {
+  id        String   @id @default(uuid())
+  orderId   String
+  riderId   String
+  expiresAt DateTime
+  accepted  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id])
+  rider Rider @relation(fields: [riderId], references: [id])
+
+  @@unique([orderId, riderId])
+}
+
+model Payment {
+  id                String        @id @default(uuid())
+  orderId           String
+  amount            Int
+  status            PaymentStatus @default(PENDING)
+  providerPaymentId String?       @unique
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  order Order @relation(fields: [orderId], references: [id])
+}
+
+model PaymentWebhookEvent {
+  id        String   @id @default(uuid())
+  eventId   String   @unique
+  createdAt DateTime @default(now())
+}
